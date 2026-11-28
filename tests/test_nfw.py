@@ -11,9 +11,11 @@ from utils import lens_test_helper, setup_grids
 
 from caustics.cosmology import FlatLambdaCDM as CausticFlatLambdaCDM
 from caustics.lenses import NFW
+from caustics.lenses.func.nfw import _f_nfw, _h_nfw, _nfw_F_and_ratio
 from caustics.sims import build_simulator
 from caustics.backend_obj import backend
 
+import numpy as np
 import pytest
 
 h0_default = float(default_cosmology.get().h)
@@ -123,3 +125,68 @@ def test_runs(sim_source, device):
     assert backend.all(backend.isfinite(alpha[1]))
     kappa = lens.convergence(thx, thy, x)
     assert backend.all(backend.isfinite(kappa))
+
+
+def _nfw_series_reference(x):
+    """F(x) and f(x) / (x^2 - 1) from their series in w = x^2 - 1, in float64."""
+    w = (x - 1) * (x + 1)
+    k = np.arange(80)[:, None]
+    F = np.sum((-w) ** k / (2 * k + 1), axis=0)
+    ratio = np.sum((-w) ** k / (2 * k + 3), axis=0)
+    return F, ratio
+
+
+@pytest.mark.parametrize("dtype, rtol", [("float32", 2e-5), ("float64", 1e-12)])
+def test_nfw_helpers_near_scale_radius(device, dtype, rtol):
+    # Regression test for #399: f(x) / (x^2 - 1) and h(x) used to be NaN at
+    # x = 1 and wrong by up to ~2x within 1e-6 of it (and by >1% in float32
+    # within ~1e-3 of it).
+    t = np.geomspace(1e-9, 0.06, 300)
+    x = backend.as_array(
+        np.concatenate([1 - t[::-1], [1.0], 1 + t]),
+        dtype=getattr(backend, dtype),
+        device=device,
+    )
+    x_np = backend.to_numpy(x).astype(np.float64)  # the inputs after rounding
+    F_ref, ratio_ref = _nfw_series_reference(x_np)
+
+    _, ratio = _nfw_F_and_ratio(x)
+    assert np.allclose(backend.to_numpy(ratio), ratio_ref, rtol=rtol, atol=0)
+    assert np.allclose(
+        backend.to_numpy(_f_nfw(x)), (x_np - 1) * (x_np + 1) * ratio_ref, rtol=rtol
+    )
+    h_ref = np.log(x_np / 2) + F_ref
+    assert np.allclose(backend.to_numpy(_h_nfw(x)), h_ref, rtol=rtol, atol=0)
+
+
+def test_nfw_helpers_gradient_at_scale_radius(device):
+    x = backend.as_array(
+        [1 - 1e-3, 1.0, 1 + 1e-3], dtype=backend.float64, device=device
+    )
+
+    def total(x):
+        return backend.sum(_nfw_F_and_ratio(x)[1])
+
+    grad = backend.to_numpy(backend.grad(total)(x))
+    # d/dx of sum_k (-w)^k / (2k + 3) at w = x^2 - 1 = 0 is -2/5.
+    assert np.all(np.isfinite(grad))
+    assert np.isclose(grad[1], -0.4, rtol=1e-12)
+
+
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+def test_nfw_convergence_smooth_through_scale_radius(device, dtype):
+    dt = getattr(backend, dtype)
+    cosmology = CausticFlatLambdaCDM(name="cosmo")
+    lens = NFW(
+        name="nfw",
+        cosmology=cosmology,
+        z_l=backend.as_array(0.5, dtype=dt),
+        z_s=backend.as_array(1.0, dtype=dt),
+    )
+    lens.to(device=device, dtype=dt)
+    params = backend.as_array([0.0, 0.0, 1e13, 8.0], dtype=dt, device=device)
+    # The scale radius of this lens is about 7.4 arcsec.
+    theta = backend.as_array(np.linspace(7.0, 8.0, 2001), dtype=dt, device=device)
+    kappa = backend.to_numpy(lens.convergence(theta, backend.zeros_like(theta), params))
+    assert np.all(np.isfinite(kappa))
+    assert np.all(np.diff(kappa) < 0)
