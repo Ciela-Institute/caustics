@@ -375,6 +375,18 @@ def build_lens_mesh(
     triangle on either side fits its own smooth branch. For a pixelated
     lens, offset the fov from the pixel grid.
 
+    The build's time is about proportional to the mesh's vertex count,
+
+        V ~ (init_res + 1)**2 + k * L / min_img_sep,
+
+    with ``L`` the total length of the lens's critical curves in arcsec
+    (about ``2 * pi * theta_E`` for each tangential curve of a near-circular
+    lens) and ``k`` about 30 to 40. The first term is the level-0 grid, the
+    second the refinement along the critical curves. So halving
+    ``min_img_sep`` about doubles the build. ``init_res`` adds little while
+    its grid is small against the second term; once the grid dominates,
+    doubling it about quadruples the build.
+
     Parameters
     ----------
     raytrace: Callable[[ArrayLike, ArrayLike], Tuple[ArrayLike, ArrayLike]]
@@ -1396,6 +1408,18 @@ def build_closed_lens_mesh(
     it; while the boundary's image crosses the pseudo-caustic, some of those
     images lie outside the fov. A hole curve that is no pseudo-caustic, such
     as a point mass's loop, grows nothing.
+
+    The build's time is about proportional to the mesh's vertex count,
+
+        V ~ (init_res + 1)**2 + k * L / min_img_sep,
+
+    with ``L`` the total length of the lens's critical curves in arcsec
+    (about ``2 * pi * theta_E`` for each tangential curve of a near-circular
+    lens) and ``k`` about 30 to 40. The first term is the level-0 grid, the
+    second the refinement along the critical curves. So halving
+    ``min_img_sep`` about doubles the build. ``init_res`` adds little while
+    its grid is small against the second term; once the grid dominates,
+    doubling it about quadruples the build.
 
     Parameters
     ----------

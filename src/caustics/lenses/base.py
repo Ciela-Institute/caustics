@@ -187,6 +187,18 @@ class Lens(Module):
         graph, or calling ``.to(...)``, needs a new lens object, as
         :func:`~caustics.jit_forward` describes.
 
+        The build's time is about proportional to the mesh's vertex count,
+
+            V ~ (init_res + 1)**2 + k * L / min_img_sep,
+
+        with ``L`` the total length of the lens's critical curves in arcsec
+        (about ``2 * pi * theta_E`` for each tangential curve of a near-circular
+        lens) and ``k`` about 30 to 40. The first term is the level-0 grid, the
+        second the refinement along the critical curves. So halving
+        ``min_img_sep`` about doubles the build. ``init_res`` adds little while
+        its grid is small against the second term; once the grid dominates,
+        doubling it about quadruples the build.
+
         Parameters
         ----------
         fov: float
@@ -327,6 +339,20 @@ class Lens(Module):
         plain attribute (e.g. ``EPL.n_iter``) or the parameter graph, or
         calling ``.to(...)``, needs a new lens object, as
         :func:`~caustics.jit_forward` describes.
+
+        Without ``mesh``, the call includes the build, whose time is about
+        proportional to the built mesh's vertex count,
+
+            V ~ (init_res + 1)**2 + k * L / min_img_sep,
+
+        with ``L`` the total length of the lens's critical curves in arcsec
+        (about ``2 * pi * theta_E`` for each tangential curve of a near-circular
+        lens) and ``k`` about 30 to 40. The first term is the level-0 grid, the
+        second the refinement along the critical curves. So halving
+        ``min_img_sep`` about doubles the build. ``init_res`` adds little while
+        its grid is small against the second term; once the grid dominates,
+        doubling it about quadruples the build. With a ``mesh`` passed in there
+        is no build, and none of this applies.
 
         Parameters
         ----------
