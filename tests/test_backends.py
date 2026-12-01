@@ -116,6 +116,16 @@ class TestBackendFull:
         arr = b.fill_at_indices(arr, idx, vals)
         np.testing.assert_array_equal(to_np(b, arr), [10.0, 0.0, 20.0])
 
+    def test_accumulate_at_indices(self, b):
+        """Repeated indices accumulate, unlike ``add_at_indices`` under torch."""
+        arr = b.zeros((3, 2))
+        idx = b.make_array([2, 0, 2], dtype=b.int64)
+        vals = b.make_array([[1.0, 2.0], [10.0, 20.0], [100.0, 200.0]])
+        arr = b.accumulate_at_indices(arr, idx, vals)
+        np.testing.assert_array_equal(
+            to_np(b, arr), [[10.0, 20.0], [0.0, 0.0], [101.0, 202.0]]
+        )
+
     def test_fft_logic(self, b):
         n = 16
         data = np.random.randn(n, n).astype(np.float32)
@@ -318,3 +328,10 @@ class TestBackendFull:
         assert len(chunks) == 2
         np.testing.assert_array_equal(to_np(b, chunks[0]), [0, 1, 2, 3, 4])
         np.testing.assert_array_equal(to_np(b, chunks[1]), [5, 6, 7, 8, 9])
+
+    def test_cumsum(self, b):
+        arr = b.make_array([1.0, 2.0, 3.0, 4.0])
+        assert np.allclose(to_np(b, b.cumsum(arr)), [1.0, 3.0, 6.0, 10.0])
+        arr2 = b.make_array([[1.0, 2.0], [3.0, 4.0]])
+        assert np.allclose(to_np(b, b.cumsum(arr2, dim=0)), [[1.0, 2.0], [4.0, 6.0]])
+        assert np.allclose(to_np(b, b.cumsum(arr2, dim=1)), [[1.0, 3.0], [3.0, 7.0]])
